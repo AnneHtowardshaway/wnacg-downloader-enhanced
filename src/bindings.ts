@@ -141,6 +141,46 @@ async getCoverData(coverUrl: string) : Promise<Result<number[], CommandError>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+async getZipDownloadInfo(comicId: number) : Promise<Result<ZipDownloadInfo, CommandError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_zip_download_info", { comicId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async downloadZip(zipUrl: string, comicId: number, comicTitle: string) : Promise<Result<string, CommandError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("download_zip", { zipUrl, comicId, comicTitle }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async addZipDownloadTask(comicId: number, comicTitle: string, preferredSource: string | null) : Promise<Result<null, CommandError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("add_zip_download_task", { comicId, comicTitle, preferredSource }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getZipDownloadTasks() : Promise<Result<ZipDownloadTask[], CommandError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_zip_download_tasks") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async cancelZipDownloadTask(comicId: number) : Promise<Result<null, CommandError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("cancel_zip_download_task", { comicId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -153,14 +193,16 @@ downloadSpeedEvent: DownloadSpeedEvent,
 downloadTaskEvent: DownloadTaskEvent,
 exportCbzEvent: ExportCbzEvent,
 exportPdfEvent: ExportPdfEvent,
-logEvent: LogEvent
+logEvent: LogEvent,
+zipDownloadEvent: ZipDownloadEvent
 }>({
 downloadSleepingEvent: "download-sleeping-event",
 downloadSpeedEvent: "download-speed-event",
 downloadTaskEvent: "download-task-event",
 exportCbzEvent: "export-cbz-event",
 exportPdfEvent: "export-pdf-event",
-logEvent: "log-event"
+logEvent: "log-event",
+zipDownloadEvent: "zip-download-event"
 })
 
 /** user-defined constants **/
@@ -309,6 +351,11 @@ username: string;
  * 头像url
  */
 avatar: string }
+export type ZipDownloadEvent = { event: "Start"; data: { comicId: number; comicTitle: string } } | { event: "Progress"; data: { comicId: number; progress: number; downloadedBytes: number; totalBytes: number } } | { event: "Completed"; data: { comicId: number; filePath: string } } | { event: "Failed"; data: { comicId: number; error: string } }
+export type ZipDownloadInfo = { comic_id: number; zip_urls: ZipDownloadUrl[]; file_name: string }
+export type ZipDownloadState = "Pending" | "Downloading" | "Completed" | "Failed" | "Cancelled"
+export type ZipDownloadTask = { comic_id: number; comic_title: string; zip_url: string; file_name: string; state: ZipDownloadState; progress: number; downloaded_bytes: number; total_bytes: number }
+export type ZipDownloadUrl = { name: string; url: string; is_available: boolean }
 
 /** tauri-specta globals **/
 

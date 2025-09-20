@@ -4,6 +4,7 @@ import { commands, Shelf } from '../bindings.ts'
 import { path } from '@tauri-apps/api'
 import { Button, Card } from 'ant-design-vue'
 import DownloadButton from './DownloadButton.tsx'
+import ZipDownloadButton from './ZipDownloadButton.tsx'
 import styles from '../styles/ComicCard.module.css'
 
 export default defineComponent({
@@ -131,6 +132,11 @@ export default defineComponent({
                 type="primary"
                 comicId={props.comicId}
                 comicDownloaded={props.comicDownloaded}
+              />
+              <ZipDownloadButton
+                class="ml-2"
+                comicId={props.comicId}
+                comicTitle={props.comicTitle}
               />
             </div>
           </div>

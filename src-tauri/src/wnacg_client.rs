@@ -7,13 +7,14 @@ use parking_lot::RwLock;
 use reqwest::{Client, StatusCode};
 use reqwest_middleware::ClientWithMiddleware;
 use reqwest_retry::{policies::ExponentialBackoff, Jitter, RetryTransientMiddleware};
+use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{AppHandle, Manager};
 
 use crate::{
     config::Config,
-    types::{Comic, DownloadFormat, GetFavoriteResult, ImgList, SearchResult, UserProfile},
+    types::{Comic, DownloadFormat, GetFavoriteResult, ImgList, SearchResult, UserProfile, ZipDownloadInfo, ZipDownloadUrl},
 };
 
 const API_DOMAIN: &str = "www.wnacg01.cc";
@@ -325,6 +326,96 @@ impl WnacgClient {
         }
         let cover_data = http_resp.bytes().await?;
         Ok(cover_data)
+    }
+
+    pub async fn get_zip_download_info(&self, comic_id: i64) -> anyhow::Result<ZipDownloadInfo> {
+        let url = format!("https://www.wnacg.com/download-index-aid-{comic_id}.html");
+        
+        let http_resp = self
+            .api_client
+            .get(&url)
+            .header("referer", format!("https://www.wnacg.com/photos-index-aid-{comic_id}.html"))
+            .send()
+            .await?;
+        
+        let status = http_resp.status();
+        let body = http_resp.text().await?;
+        
+        if status != StatusCode::OK {
+            return Err(anyhow!("预料之外的状态码({status}): {body}"));
+        }
+        
+        // 解析HTML获取下载链接
+        let zip_info = self.parse_zip_download_page(&body, comic_id)?;
+        Ok(zip_info)
+    }
+    
+    fn parse_zip_download_page(&self, html: &str, comic_id: i64) -> anyhow::Result<ZipDownloadInfo> {
+        let document = Html::parse_document(html);
+        let selector = Selector::parse("a.down_btn.ads").unwrap();
+        
+        let mut zip_urls = Vec::new();
+        let mut file_name = String::new();
+        
+        for element in document.select(&selector) {
+            if let Some(href) = element.value().attr("href") {
+                let name = element.text().collect::<String>().trim().to_string();
+                
+                // 构建完整URL
+                let full_url = if href.starts_with("//") {
+                    format!("https:{}", href)
+                } else {
+                    href.to_string()
+                };
+                
+                // 提取文件名
+                if file_name.is_empty() {
+                    if let Some(query_start) = full_url.find("?n=") {
+                        file_name = urlencoding::decode(&full_url[query_start + 3..])
+                            .unwrap_or_default()
+                            .to_string();
+                    }
+                }
+                
+                zip_urls.push(ZipDownloadUrl {
+                    name,
+                    url: full_url,
+                    is_available: true,
+                });
+            }
+        }
+        
+        if zip_urls.is_empty() {
+            return Err(anyhow!("未找到ZIP下载链接"));
+        }
+        
+        Ok(ZipDownloadInfo {
+            comic_id,
+            zip_urls,
+            file_name: if file_name.is_empty() {
+                format!("漫画_{comic_id}.zip")
+            } else {
+                file_name
+            },
+        })
+    }
+    
+    pub async fn download_zip(&self, zip_url: &str) -> anyhow::Result<Bytes> {
+        let http_resp = self
+            .img_client
+            .get(zip_url)
+            .header("referer", "https://www.wnacg.com/")
+            .send()
+            .await?;
+        
+        let status = http_resp.status();
+        if status != StatusCode::OK {
+            let body = http_resp.text().await?;
+            return Err(anyhow!("下载ZIP失败，状态码({status}): {body}"));
+        }
+        
+        let zip_data = http_resp.bytes().await?;
+        Ok(zip_data)
     }
 }
 

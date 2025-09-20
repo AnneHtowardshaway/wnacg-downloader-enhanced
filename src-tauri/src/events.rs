@@ -62,3 +62,19 @@ pub enum ExportCbzEvent {
     #[serde(rename_all = "camelCase")]
     End { uuid: String },
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+#[serde(tag = "event", content = "data")]
+pub enum ZipDownloadEvent {
+    #[serde(rename_all = "camelCase")]
+    Start { comic_id: i64, comic_title: String },
+    
+    #[serde(rename_all = "camelCase")]
+    Progress { comic_id: i64, progress: f64, downloaded_bytes: u64, total_bytes: u64 },
+    
+    #[serde(rename_all = "camelCase")]
+    Completed { comic_id: i64, file_path: String },
+    
+    #[serde(rename_all = "camelCase")]
+    Failed { comic_id: i64, error: String },
+}

@@ -10,8 +10,9 @@ use crate::{
     export,
     extensions::AnyhowErrorToStringChain,
     logger,
-    types::{Comic, GetFavoriteResult, SearchResult, UserProfile},
+    types::{Comic, GetFavoriteResult, SearchResult, UserProfile, ZipDownloadInfo, ZipDownloadTask},
     wnacg_client::WnacgClient,
+    zip_download_manager,
 };
 
 #[tauri::command]
@@ -311,4 +312,94 @@ pub async fn get_cover_data(
         .await
         .map_err(|err| CommandError::from("获取封面失败", err))?;
     Ok(cover_data.to_vec())
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub async fn get_zip_download_info(
+    wnacg_client: State<'_, WnacgClient>,
+    comic_id: i64,
+) -> CommandResult<ZipDownloadInfo> {
+    let zip_info = wnacg_client
+        .get_zip_download_info(comic_id)
+        .await
+        .map_err(|err| CommandError::from("获取ZIP下载信息失败", err))?;
+    
+    tracing::debug!("获取ZIP下载信息成功: {:?}", zip_info);
+    Ok(zip_info)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub async fn download_zip(
+    wnacg_client: State<'_, WnacgClient>,
+    config: tauri::State<'_, RwLock<Config>>,
+    zip_url: String,
+    _comic_id: i64,
+    comic_title: String,
+) -> CommandResult<String> {
+    let zip_data = wnacg_client
+        .download_zip(&zip_url)
+        .await
+        .map_err(|err| CommandError::from("下载ZIP文件失败", err))?;
+    
+    // 保存ZIP文件
+    let download_dir = config.read().download_dir.clone();
+    let zip_dir = download_dir.join("ZIP下载");
+    std::fs::create_dir_all(&zip_dir)
+        .map_err(|err| CommandError::from("创建ZIP下载目录失败", err))?;
+    
+    let file_name = format!("{}.zip", comic_title);
+    let zip_path = zip_dir.join(&file_name);
+    
+    std::fs::write(&zip_path, &zip_data)
+        .map_err(|err| CommandError::from("保存ZIP文件失败", err))?;
+    
+    tracing::info!("ZIP文件下载完成: {:?}", zip_path);
+    Ok(zip_path.to_string_lossy().to_string())
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub async fn add_zip_download_task(
+    zip_download_manager: tauri::State<'_, zip_download_manager::ZipDownloadManager>,
+    comic_id: i64,
+    comic_title: String,
+    preferred_source: Option<String>,
+) -> CommandResult<()> {
+    tracing::info!("收到ZIP下载任务请求: comic_id={}, comic_title={}, preferred_source={:?}", 
+                   comic_id, comic_title, preferred_source);
+    
+    zip_download_manager
+        .add_download_task(comic_id, comic_title, preferred_source)
+        .await
+        .map_err(|err| {
+            tracing::error!("添加ZIP下载任务失败: {}", err);
+            CommandError::from("添加ZIP下载任务失败", err)
+        })?;
+    
+    tracing::info!("ZIP下载任务添加成功: comic_id={}", comic_id);
+    Ok(())
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub async fn get_zip_download_tasks(
+    zip_download_manager: tauri::State<'_, zip_download_manager::ZipDownloadManager>,
+) -> CommandResult<Vec<ZipDownloadTask>> {
+    let tasks = zip_download_manager.get_download_tasks();
+    Ok(tasks)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub async fn cancel_zip_download_task(
+    zip_download_manager: tauri::State<'_, zip_download_manager::ZipDownloadManager>,
+    comic_id: i64,
+) -> CommandResult<()> {
+    zip_download_manager
+        .cancel_download_task(comic_id)
+        .map_err(|err| CommandError::from("取消ZIP下载任务失败", err))?;
+    
+    Ok(())
 }

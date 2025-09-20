@@ -16,7 +16,7 @@
     "@tauri-apps/plugin-opener": "^2",
     "@viselect/vue": "^3.9.0",
     "@vitejs/plugin-vue-jsx": "^4.1.1",
-    "ant-design-vue": "4.x",
+    "ant-design-vue": "~4.2.6",
     "pinia": "^3.0.1",
     "prettier": "^3.5.3",
     "unocss": "66.1.0-beta.3",

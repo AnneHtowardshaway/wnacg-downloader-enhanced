@@ -9,17 +9,19 @@ mod logger;
 mod types;
 mod utils;
 mod wnacg_client;
+mod zip_download_manager;
 
 use anyhow::Context;
 use config::Config;
 use download_manager::DownloadManager;
 use events::{
     DownloadSleepingEvent, DownloadSpeedEvent, DownloadTaskEvent, ExportCbzEvent, ExportPdfEvent,
-    LogEvent,
+    LogEvent, ZipDownloadEvent,
 };
 use parking_lot::RwLock;
 use tauri::{Manager, Wry};
 use wnacg_client::WnacgClient;
+use zip_download_manager::ZipDownloadManager;
 
 use crate::commands::*;
 
@@ -50,6 +52,11 @@ pub fn run() {
             get_logs_dir_size,
             show_path_in_file_manager,
             get_cover_data,
+            get_zip_download_info,
+            download_zip,
+            add_zip_download_task,
+            get_zip_download_tasks,
+            cancel_zip_download_task,
         ])
         .events(tauri_specta::collect_events![
             LogEvent,
@@ -58,6 +65,7 @@ pub fn run() {
             ExportPdfEvent,
             ExportCbzEvent,
             DownloadSleepingEvent,
+            ZipDownloadEvent,
         ]);
 
     #[cfg(debug_assertions)]
@@ -90,10 +98,14 @@ pub fn run() {
             app.manage(config);
 
             let wnacg_client = WnacgClient::new(app.handle().clone());
+            let wnacg_client_clone = wnacg_client.clone();
             app.manage(wnacg_client);
 
             let download_manager = DownloadManager::new(app.handle());
             app.manage(download_manager);
+
+            let zip_download_manager = ZipDownloadManager::new(app.handle(), wnacg_client_clone);
+            app.manage(zip_download_manager);
 
             logger::init(app.handle())?;
 

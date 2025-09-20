@@ -7,6 +7,7 @@ mod log_level;
 mod search_result;
 mod tag;
 mod user_profile;
+mod zip_download;
 
 pub use comic::*;
 pub use comic_info::*;
@@ -17,3 +18,4 @@ pub use log_level::*;
 pub use search_result::*;
 pub use tag::*;
 pub use user_profile::*;
+pub use zip_download::*;

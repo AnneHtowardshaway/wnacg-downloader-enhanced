@@ -1,10 +1,11 @@
 import { defineComponent, onMounted, ref } from 'vue'
 import { useStore } from '../store.ts'
-import { commands, events } from '../bindings.ts'
+import { commands, events, ZipDownloadTask } from '../bindings.ts'
 import { open } from '@tauri-apps/plugin-dialog'
 import { Button, Input, Tabs } from 'ant-design-vue'
 import UncompletedProgresses from '../components/UncompletedProgresses.tsx'
 import CompletedProgress from '../components/CompletedProgress.tsx'
+import ZipDownloadProgresses from '../components/ZipDownloadProgresses'
 import styles from '../styles/DownloadingPane.module.css'
 import SettingsDialog from '../components/SettingsDialog.tsx'
 
@@ -73,6 +74,53 @@ export default defineComponent({
         const progressData = { ...downloadTaskEvent, percentage, indicator }
         store.progresses.set(comic.id, progressData)
       })
+
+      // 监听ZIP下载事件
+      console.log('设置ZIP下载事件监听器')
+      await events.zipDownloadEvent.listen(({ payload: zipDownloadEvent }) => {
+        console.log('收到ZIP下载事件:', zipDownloadEvent)
+        if (zipDownloadEvent.event === 'Start') {
+          const { comicId, comicTitle } = zipDownloadEvent.data
+          console.log('处理ZIP下载开始事件:', comicId, comicTitle)
+          const task: ZipDownloadTask = {
+            comic_id: comicId,
+            comic_title: comicTitle,
+            zip_url: '',
+            file_name: '',
+            state: 'Pending',
+            progress: 0,
+            downloaded_bytes: 0,
+            total_bytes: 0,
+          }
+          store.zipDownloadTasks.set(comicId, task)
+          console.log('ZIP下载任务已添加到store:', task)
+        } else if (zipDownloadEvent.event === 'Progress') {
+          const { comicId, progress, downloadedBytes, totalBytes } = zipDownloadEvent.data
+          console.log('处理ZIP下载进度事件:', comicId, progress, downloadedBytes, totalBytes)
+          const existingTask = store.zipDownloadTasks.get(comicId)
+          if (existingTask) {
+            existingTask.progress = progress
+            existingTask.downloaded_bytes = downloadedBytes
+            existingTask.total_bytes = totalBytes
+            existingTask.state = 'Downloading'
+          }
+        } else if (zipDownloadEvent.event === 'Completed') {
+          const { comicId, filePath } = zipDownloadEvent.data
+          console.log('处理ZIP下载完成事件:', comicId, filePath)
+          const existingTask = store.zipDownloadTasks.get(comicId)
+          if (existingTask) {
+            existingTask.state = 'Completed'
+            existingTask.progress = 100
+          }
+        } else if (zipDownloadEvent.event === 'Failed') {
+          const { comicId, error } = zipDownloadEvent.data
+          console.log('处理ZIP下载失败事件:', comicId, error)
+          const existingTask = store.zipDownloadTasks.get(comicId)
+          if (existingTask) {
+            existingTask.state = 'Failed'
+          }
+        }
+      })
     })
 
     // 通过对话框选择下载目录
@@ -135,6 +183,12 @@ export default defineComponent({
           </Tabs.TabPane>
           <Tabs.TabPane key="completed" tab="已完成" class="h-full overflow-auto">
             <CompletedProgress />
+          </Tabs.TabPane>
+          <Tabs.TabPane key="zip" tab="ZIP下载" class="h-full overflow-auto">
+            <ZipDownloadProgresses showCompletedOnly={false} />
+          </Tabs.TabPane>
+          <Tabs.TabPane key="zip-completed" tab="ZIP下载完成" class="h-full overflow-auto">
+            <ZipDownloadProgresses showCompletedOnly={true} />
           </Tabs.TabPane>
         </Tabs>
         <SettingsDialog
